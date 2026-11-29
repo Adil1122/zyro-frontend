@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getCurrentUserId } from "@/lib/auth";
-import { broadcastSignupResult } from "@/lib/whatsappSignupChannel";
+import { broadcastSignupResult, waitForSessionInfo, clearSessionInfo } from "@/lib/whatsappSignupChannel";
 
 export default function MetaCallbackPage() {
     const router = useRouter();
@@ -45,6 +45,9 @@ export default function MetaCallbackPage() {
             }
 
             try {
+                // WABA / phone IDs come from Meta's FINISH message, saved by the Settings page
+                const sessionInfo = await waitForSessionInfo(state, 3000);
+
                 const userId = getCurrentUserId();
                 const res = await fetch("/api/whatsapp/embedded-signup/exchange", {
                     method: "POST",
@@ -55,8 +58,8 @@ export default function MetaCallbackPage() {
                     body: JSON.stringify({
                         code,
                         state,
-                        wabaId: wabaId || null,
-                        phoneNumberId: phoneNumberId || null,
+                        wabaId: wabaId || sessionInfo?.wabaId || null,
+                        phoneNumberId: phoneNumberId || sessionInfo?.phoneNumberId || null,
                         // Code was issued for this page's redirect_uri — the server must send the same one
                         flow: "redirect",
                     }),
@@ -68,6 +71,7 @@ export default function MetaCallbackPage() {
                     throw new Error(data.error || "Failed to finalize WhatsApp Business connection with Meta");
                 }
 
+                clearSessionInfo();
                 setStatus("success");
                 broadcastSignupResult({ success: true, displayPhoneNumber: data.displayPhoneNumber || data.phoneNumberId });
 

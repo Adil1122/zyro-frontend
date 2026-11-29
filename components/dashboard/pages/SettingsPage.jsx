@@ -20,7 +20,7 @@ import TraxManagePage from "./TraxManagePage";
 // Add these to navigation
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { getCurrentUserId, supabase } from "@/lib/supabase";
-import { onSignupResult } from "@/lib/whatsappSignupChannel";
+import { onSignupResult, parseEmbeddedSignupMessage, saveSessionInfo, clearSessionInfo } from "@/lib/whatsappSignupChannel";
 
 // ─── Sub-view router state ──────────────────────────────────────────────────
 // managingStore: null | "woocommerce" | "daraz" | "instagram"
@@ -1667,9 +1667,30 @@ export default function SettingsPage({ tabParam }) {
 
     // Waits for the signup result: /meta-callback (in the popup) exchanges the code and broadcasts
     // the outcome; status polling is a fallback for browsers without BroadcastChannel.
-    const watchSignupResult = (popup, launchedAt, headers) => {
+    const watchSignupResult = (popup, launchedAt, headers, signupState) => {
         let done = false;
         let popupClosedAt = null;
+
+        // Meta posts the selected WABA / phone number to THIS window (the opener) — save it so
+        // /meta-callback can send it to the server along with the authorization code.
+        const onMetaMessage = (event) => {
+            const msg = parseEmbeddedSignupMessage(event);
+            if (!msg) return;
+            if (msg.event && msg.event.startsWith('FINISH')) {
+                saveSessionInfo({
+                    state: signupState,
+                    wabaId: msg.data.waba_id || null,
+                    phoneNumberId: msg.data.phone_number_id || null,
+                    businessId: msg.data.business_id || null,
+                });
+            } else if (msg.event === 'CANCEL') {
+                const step = msg.data.current_step ? ` (stopped at: ${msg.data.current_step})` : '';
+                finish({ success: false, text: "WhatsApp not connected: Meta onboarding was cancelled" + step + "." });
+            } else if (msg.event === 'ERROR') {
+                finish({ success: false, text: "Error during WhatsApp onboarding: " + (msg.data.error_message || "Meta reported an error") + (msg.data.error_code ? ` (code ${msg.data.error_code})` : "") });
+            }
+        };
+        window.addEventListener('message', onMetaMessage);
 
         const finish = async (msg) => {
             if (done) return;
@@ -1721,6 +1742,7 @@ export default function SettingsPage({ tabParam }) {
         const timeout = setTimeout(() => finish(null), 15 * 60 * 1000);
 
         signupWatcherRef.current = () => {
+            window.removeEventListener('message', onMetaMessage);
             unsubscribe();
             clearInterval(pollTimer);
             clearTimeout(timeout);
@@ -1732,6 +1754,7 @@ export default function SettingsPage({ tabParam }) {
     const handleLaunchEmbeddedSignup = () => {
         setWaMessage(null);
         stopSignupWatcher();
+        clearSessionInfo(); // never reuse WABA/phone IDs from a previous attempt
 
         // Open synchronously within the click so popup blockers allow it; navigate once the session is ready.
         const popup = window.open('', 'MetaWhatsAppSignup', 'width=800,height=750,scrollbars=yes,resizable=yes');
@@ -1755,7 +1778,7 @@ export default function SettingsPage({ tabParam }) {
                     return;
                 }
                 popup.location.href = data.signupUrl;
-                watchSignupResult(popup, launchedAt, headers);
+                watchSignupResult(popup, launchedAt, headers, data.rawState);
             } catch (err) {
                 if (popup && !popup.closed) popup.close();
                 setMetaConnecting(false);
