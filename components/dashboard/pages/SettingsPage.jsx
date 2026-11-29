@@ -20,7 +20,7 @@ import TraxManagePage from "./TraxManagePage";
 // Add these to navigation
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { getCurrentUserId, supabase } from "@/lib/supabase";
-import { loadFacebookSdk, isFacebookSdkReady, launchWhatsAppEmbeddedSignup } from "@/lib/metaSdk";
+import { onSignupResult } from "@/lib/whatsappSignupChannel";
 
 // ─── Sub-view router state ──────────────────────────────────────────────────
 // managingStore: null | "woocommerce" | "daraz" | "instagram"
@@ -1386,6 +1386,15 @@ export default function SettingsPage({ tabParam }) {
     const [testPhone, setTestPhone] = useState("");
     const [testSending, setTestSending] = useState(false);
     const [testResult, setTestResult] = useState(null);
+    // Cleanup fn for an in-progress Meta signup watcher (channel listener + status polling)
+    const signupWatcherRef = useRef(null);
+    const stopSignupWatcher = () => {
+        if (signupWatcherRef.current) {
+            signupWatcherRef.current();
+            signupWatcherRef.current = null;
+        }
+    };
+    useEffect(() => () => stopSignupWatcher(), []);
 
     // ─── Daraz Sync State ───
     const [isDarazSyncing, setIsDarazSyncing] = useState(false);
@@ -1656,55 +1665,103 @@ export default function SettingsPage({ tabParam }) {
         return data;
     };
 
-    // Official Meta Embedded Signup via JS SDK (FB.login). Must stay synchronous up to FB.login
-    // so the browser treats the popup as user-initiated.
+    // Waits for the signup result: /meta-callback (in the popup) exchanges the code and broadcasts
+    // the outcome; status polling is a fallback for browsers without BroadcastChannel.
+    const watchSignupResult = (popup, launchedAt, headers) => {
+        let done = false;
+        let popupClosedAt = null;
+
+        const finish = async (msg) => {
+            if (done) return;
+            done = true;
+            stopSignupWatcher();
+            setMetaConnecting(false);
+            if (msg) setWaMessage(msg);
+            await fetchWhatsAppConfig();
+        };
+
+        const unsubscribe = onSignupResult((result) => {
+            if (result.success) {
+                finish({ success: true, text: "✓ WhatsApp Business (" + (result.displayPhoneNumber || "number") + ") successfully connected!" });
+            } else {
+                finish({
+                    success: false,
+                    text: result.cancelled
+                        ? "WhatsApp not connected: Meta onboarding was cancelled."
+                        : "Error during WhatsApp onboarding: " + (result.error || "unknown error"),
+                });
+            }
+        });
+
+        const pollTimer = setInterval(async () => {
+            if (done) return;
+            if (popup.closed && !popupClosedAt) {
+                popupClosedAt = Date.now();
+                setMetaConnecting(false);
+                setWaMessage({ success: false, text: "Meta window closed. If you clicked Finish, the connection will appear here in a few seconds." });
+            }
+            // Stop polling a minute after the window closed (the channel listener stays until timeout)
+            if (popupClosedAt && Date.now() - popupClosedAt > 60000) {
+                clearInterval(pollTimer);
+                return;
+            }
+            try {
+                const r = await fetch('/api/whatsapp/connection', { headers, cache: 'no-store' });
+                const d = await r.json();
+                const c = d?.connection;
+                const updatedAt = c?.updatedAt ? new Date(c.updatedAt).getTime() : 0;
+                // Only a real whatsapp_connections row updated during this attempt counts
+                if (d?.connected && c && !String(c.id || '').startsWith('usr-wa-') && updatedAt >= launchedAt - 5000) {
+                    finish({ success: true, text: "✓ WhatsApp Business (" + (c.displayPhoneNumber || c.phoneNumberId) + ") successfully connected!" });
+                }
+            } catch { }
+        }, 3000);
+
+        // Signup sessions expire after 15 minutes
+        const timeout = setTimeout(() => finish(null), 15 * 60 * 1000);
+
+        signupWatcherRef.current = () => {
+            unsubscribe();
+            clearInterval(pollTimer);
+            clearTimeout(timeout);
+        };
+    };
+
+    // Meta Embedded Signup via the OAuth dialog with OUR redirect_uri (/meta-callback), so the
+    // server-side code exchange can use the identical redirect_uri.
     const handleLaunchEmbeddedSignup = () => {
         setWaMessage(null);
+        stopSignupWatcher();
 
-        if (!isFacebookSdkReady()) {
-            setWaMessage({ success: false, text: "Meta SDK is still loading. Please click again in a moment." });
-            loadFacebookSdk().catch((err) => setWaMessage({ success: false, text: "Error loading Meta SDK: " + err.message }));
-            return;
-        }
-
+        // Open synchronously within the click so popup blockers allow it; navigate once the session is ready.
+        const popup = window.open('', 'MetaWhatsAppSignup', 'width=800,height=750,scrollbars=yes,resizable=yes');
         setMetaConnecting(true);
+
         const userId = getCurrentUserId();
+        const headers = { 'Content-Type': 'application/json', ...(userId ? { 'x-user-id': userId } : {}) };
+        const launchedAt = Date.now();
 
-        // Start a server-side signup session in parallel; its state is verified at exchange time.
-        const statePromise = fetch('/api/whatsapp/embedded-signup/start', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', ...(userId ? { 'x-user-id': userId } : {}) },
-        })
-            .then((r) => r.json())
-            .then((d) => d?.rawState || null)
-            .catch(() => null);
+        (async () => {
+            try {
+                const res = await fetch('/api/whatsapp/embedded-signup/start', { method: 'POST', headers });
+                const data = await res.json();
+                if (!res.ok || !data?.signupUrl) {
+                    throw new Error(data?.error || 'Failed to start Meta signup session');
+                }
 
-        launchWhatsAppEmbeddedSignup()
-            .then(async ({ code, wabaId, phoneNumberId }) => {
-                const state = await statePromise;
-                const data = await exchangeMetaCode({ code, state, wabaId, phoneNumberId, flow: 'sdk' });
-                setMetaConnection({
-                    wabaId: data.wabaId,
-                    phoneNumberId: data.phoneNumberId,
-                    displayPhoneNumber: data.displayPhoneNumber,
-                    verifiedName: data.verifiedName,
-                    qualityRating: data.qualityRating,
-                    status: 'connected',
-                });
-                setWaMessage({ success: true, text: "✓ WhatsApp Business (" + (data.displayPhoneNumber || data.phoneNumberId) + ") successfully connected!" });
-            })
-            .catch((err) => {
-                setWaMessage({
-                    success: false,
-                    text: err?.cancelled
-                        ? "WhatsApp not connected: " + err.message
-                        : "Error during WhatsApp onboarding: " + (err?.message || err),
-                });
-            })
-            .finally(async () => {
+                if (!popup || popup.closed) {
+                    // Popup blocked: run the flow in this tab; /meta-callback finishes it and returns to Settings
+                    window.location.href = data.signupUrl;
+                    return;
+                }
+                popup.location.href = data.signupUrl;
+                watchSignupResult(popup, launchedAt, headers);
+            } catch (err) {
+                if (popup && !popup.closed) popup.close();
                 setMetaConnecting(false);
-                await fetchWhatsAppConfig();
-            });
+                setWaMessage({ success: false, text: "Error launching WhatsApp onboarding: " + err.message });
+            }
+        })();
     };
 
     // Fallback: manually paste a Meta callback URL / authorization code (legacy redirect flow)
@@ -1920,8 +1977,6 @@ export default function SettingsPage({ tabParam }) {
     useEffect(() => {
         if (tab === "whatsapp") {
             fetchWhatsAppConfig();
-            // Preload Meta SDK so the signup popup can open directly on click (avoids popup blockers)
-            loadFacebookSdk().catch((err) => console.warn("[Meta SDK]", err.message));
         }
     }, [tab]);
 

@@ -28,7 +28,7 @@ export async function POST(request) {
 
         return NextResponse.json({
             success: true,
-            signupUrl: session.hostedSignupUrl,
+            signupUrl: session.oauthDialogUrl,
             rawState: session.rawState,
             appId: session.appId,
             configId: session.configId,

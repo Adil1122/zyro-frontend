@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getCurrentUserId } from "@/lib/auth";
+import { broadcastSignupResult } from "@/lib/whatsappSignupChannel";
 
 export default function MetaCallbackPage() {
     const router = useRouter();
@@ -17,13 +18,19 @@ export default function MetaCallbackPage() {
         if (processedRef.current) return;
         processedRef.current = true;
 
+        const fail = (message, cancelled = false) => {
+            setStatus("error");
+            setErrorMessage(message);
+            // Tell the Settings page (in the opener tab) what happened
+            broadcastSignupResult({ success: false, cancelled, error: message });
+        };
+
         const processCallback = async () => {
-            // Check for error response from Meta
+            // Check for error response from Meta (e.g. user cancelled → error=access_denied)
             const error = searchParams.get("error");
             const errorDescription = searchParams.get("error_description") || searchParams.get("error_message");
             if (error) {
-                setStatus("error");
-                setErrorMessage(errorDescription || `Meta authorization was cancelled or failed (${error})`);
+                fail(errorDescription || `Meta authorization was cancelled or failed (${error})`, error === "access_denied");
                 return;
             }
 
@@ -33,22 +40,7 @@ export default function MetaCallbackPage() {
             const phoneNumberId = searchParams.get("phone_number_id") || searchParams.get("phoneNumberId");
 
             if (!code) {
-                // Check if account is already connected
-                try {
-                    const userId = getCurrentUserId();
-                    const checkRes = await fetch("/api/whatsapp/connection", {
-                        headers: userId ? { "x-user-id": userId } : {}
-                    });
-                    const checkData = await checkRes.json();
-                    if (checkData.connected) {
-                        setStatus("success");
-                        setTimeout(() => router.push("/whatsapp"), 1500);
-                        return;
-                    }
-                } catch {}
-
-                setStatus("error");
-                setErrorMessage("No authorization code received from Meta. If you completed onboarding, your account is active in WhatsApp Command Center.");
+                fail("No authorization code received from Meta — onboarding was not completed. Please start the WhatsApp onboarding again from Settings.");
                 return;
             }
 
@@ -65,6 +57,8 @@ export default function MetaCallbackPage() {
                         state,
                         wabaId: wabaId || null,
                         phoneNumberId: phoneNumberId || null,
+                        // Code was issued for this page's redirect_uri — the server must send the same one
+                        flow: "redirect",
                     }),
                 });
 
@@ -75,15 +69,17 @@ export default function MetaCallbackPage() {
                 }
 
                 setStatus("success");
+                broadcastSignupResult({ success: true, displayPhoneNumber: data.displayPhoneNumber || data.phoneNumberId });
 
-                // Redirect to WhatsApp Command Center
+                // Running in the signup popup → close it (Settings updates itself).
+                // Full-page flow (popup was blocked) or close not allowed → go back to Settings.
                 setTimeout(() => {
-                    router.push("/whatsapp");
-                }, 1500);
+                    window.close();
+                    setTimeout(() => router.push("/settings/whatsapp?connected=true"), 500);
+                }, 1200);
             } catch (err) {
                 console.error("[Meta Callback] Error:", err);
-                setStatus("error");
-                setErrorMessage(err.message || "An unexpected error occurred while completing setup");
+                fail(err.message || "An unexpected error occurred while completing setup");
             }
         };
 

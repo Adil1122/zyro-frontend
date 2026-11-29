@@ -45,6 +45,7 @@ export async function GET(request) {
                 status: connection.connection_status,
                 onboardingType: connection.onboarding_type,
                 connectedAt: connection.created_at || connection.updated_at,
+                updatedAt: connection.updated_at,
             }
         });
     } catch (error) {
