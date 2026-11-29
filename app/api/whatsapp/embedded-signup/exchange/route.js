@@ -25,7 +25,7 @@ export async function POST(request) {
         }
 
         const body = await request.json();
-        const { code, state, wabaId, phoneNumberId, displayPhoneNumber, url } = body;
+        const { code, state, wabaId, phoneNumberId, displayPhoneNumber, url, flow } = body;
 
         const effectiveCode = (code || url || '').trim();
         if (!effectiveCode) {
@@ -47,6 +47,8 @@ export async function POST(request) {
             wabaId: wabaId || null,
             phoneNumberId: phoneNumberId || null,
             displayPhoneNumber: displayPhoneNumber || null,
+            // 'sdk' = code from FB.login (exchanged without redirect_uri); otherwise legacy redirect flow
+            flow: flow === 'sdk' ? 'sdk' : 'redirect',
         });
 
         return NextResponse.json(result);

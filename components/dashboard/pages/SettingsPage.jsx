@@ -20,6 +20,7 @@ import TraxManagePage from "./TraxManagePage";
 // Add these to navigation
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { getCurrentUserId, supabase } from "@/lib/supabase";
+import { loadFacebookSdk, isFacebookSdkReady, launchWhatsAppEmbeddedSignup } from "@/lib/metaSdk";
 
 // ─── Sub-view router state ──────────────────────────────────────────────────
 // managingStore: null | "woocommerce" | "daraz" | "instagram"
@@ -1637,75 +1638,85 @@ export default function SettingsPage({ tabParam }) {
         }
     };
 
-    const handleLaunchEmbeddedSignup = async () => {
-        setMetaConnecting(true);
-        setWaMessage(null);
-        try {
-            const userId = getCurrentUserId();
-            const headers = {
+    // POST an authorization code to the server, which exchanges it with Meta and saves the connection.
+    const exchangeMetaCode = async (payload) => {
+        const userId = getCurrentUserId();
+        const res = await fetch('/api/whatsapp/embedded-signup/exchange', {
+            method: 'POST',
+            headers: {
                 'Content-Type': 'application/json',
                 ...(userId ? { 'x-user-id': userId } : {})
-            };
-            const res = await fetch('/api/whatsapp/embedded-signup/start', {
-                method: 'POST',
-                headers,
-            });
-            const data = await res.json();
-            const targetUrl = data?.signupUrl || data?.hostedSignupUrl;
-            if (!res.ok || !targetUrl) {
-                throw new Error(data?.error || 'Failed to initialize Meta Embedded Signup session');
-            }
-
-            // Open Meta's official onboarding interface in a new window/tab (to bypass iframe restrictions).
-            // The connection is finalized ONLY by /meta-callback when Meta redirects back with a real
-            // authorization code. Closing the popup never marks WhatsApp as connected.
-            const popup = window.open(targetUrl, 'MetaWhatsAppSignup', 'width=800,height=750,scrollbars=yes,resizable=yes');
-            if (!popup || popup.closed || typeof popup.closed === 'undefined') {
-                window.location.href = targetUrl;
-            } else {
-                const pollTimer = setInterval(async () => {
-                    if (popup.closed) {
-                        clearInterval(pollTimer);
-                        setMetaConnecting(false);
-                        // Just re-check the real connection status from the server
-                        await fetchWhatsAppConfig();
-                    }
-                }, 1200);
-            }
-        } catch (err) {
-            setWaMessage({ success: false, text: "Error launching WhatsApp onboarding: " + err.message });
-            setMetaConnecting(false);
+            },
+            body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data?.error || 'Failed to complete Meta connection');
         }
+        return data;
     };
 
-    const handleCompleteManualCallback = async (directVal, overrides = {}) => {
+    // Official Meta Embedded Signup via JS SDK (FB.login). Must stay synchronous up to FB.login
+    // so the browser treats the popup as user-initiated.
+    const handleLaunchEmbeddedSignup = () => {
+        setWaMessage(null);
+
+        if (!isFacebookSdkReady()) {
+            setWaMessage({ success: false, text: "Meta SDK is still loading. Please click again in a moment." });
+            loadFacebookSdk().catch((err) => setWaMessage({ success: false, text: "Error loading Meta SDK: " + err.message }));
+            return;
+        }
+
+        setMetaConnecting(true);
+        const userId = getCurrentUserId();
+
+        // Start a server-side signup session in parallel; its state is verified at exchange time.
+        const statePromise = fetch('/api/whatsapp/embedded-signup/start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...(userId ? { 'x-user-id': userId } : {}) },
+        })
+            .then((r) => r.json())
+            .then((d) => d?.rawState || null)
+            .catch(() => null);
+
+        launchWhatsAppEmbeddedSignup()
+            .then(async ({ code, wabaId, phoneNumberId }) => {
+                const state = await statePromise;
+                const data = await exchangeMetaCode({ code, state, wabaId, phoneNumberId, flow: 'sdk' });
+                setMetaConnection({
+                    wabaId: data.wabaId,
+                    phoneNumberId: data.phoneNumberId,
+                    displayPhoneNumber: data.displayPhoneNumber,
+                    verifiedName: data.verifiedName,
+                    qualityRating: data.qualityRating,
+                    status: 'connected',
+                });
+                setWaMessage({ success: true, text: "✓ WhatsApp Business (" + (data.displayPhoneNumber || data.phoneNumberId) + ") successfully connected!" });
+            })
+            .catch((err) => {
+                setWaMessage({
+                    success: false,
+                    text: err?.cancelled
+                        ? "WhatsApp not connected: " + err.message
+                        : "Error during WhatsApp onboarding: " + (err?.message || err),
+                });
+            })
+            .finally(async () => {
+                setMetaConnecting(false);
+                await fetchWhatsAppConfig();
+            });
+    };
+
+    // Fallback: manually paste a Meta callback URL / authorization code (legacy redirect flow)
+    const handleCompleteManualCallback = async (directVal) => {
         setIsExchangingCallback(true);
         setWaMessage(null);
         try {
-            const userId = getCurrentUserId();
             const inputVal = (directVal === 'direct' ? '' : (directVal || callbackInput) || '').trim();
             if (!inputVal) {
                 throw new Error('Paste the Meta callback URL or authorization code first.');
             }
-            const payload = {
-                url: inputVal,
-                code: inputVal,
-                wabaId: overrides.wabaId || null,
-                phoneNumberId: overrides.phoneNumberId || null,
-                displayPhoneNumber: overrides.displayPhoneNumber || null,
-            };
-            const res = await fetch('/api/whatsapp/embedded-signup/exchange', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    ...(userId ? { 'x-user-id': userId } : {})
-                },
-                body: JSON.stringify(payload),
-            });
-            const data = await res.json();
-            if (!res.ok || !data.success) {
-                throw new Error(data?.error || 'Failed to complete Meta connection');
-            }
+            const data = await exchangeMetaCode({ url: inputVal, code: inputVal, flow: 'redirect' });
             setMetaConnection({
                 wabaId: data.wabaId,
                 phoneNumberId: data.phoneNumberId,
@@ -1909,6 +1920,8 @@ export default function SettingsPage({ tabParam }) {
     useEffect(() => {
         if (tab === "whatsapp") {
             fetchWhatsAppConfig();
+            // Preload Meta SDK so the signup popup can open directly on click (avoids popup blockers)
+            loadFacebookSdk().catch((err) => console.warn("[Meta SDK]", err.message));
         }
     }, [tab]);
 
@@ -2464,11 +2477,11 @@ export default function SettingsPage({ tabParam }) {
                                             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
                                                 <Icon name="check" size={16} color={T.green} />
                                                 <span style={{ fontSize: 13, fontWeight: 800, color: T.text }}>
-                                                    Finished Meta Step or Seeing "Hosted ES OAuth callback"?
+                                                    Have a Meta authorization code?
                                                 </span>
                                             </div>
                                             <p style={{ fontSize: 12, color: T.textMuted, margin: "0 0 12px 0", lineHeight: 1.5 }}>
-                                                If Meta completed onboarding and displayed <code>Hosted ES OAuth callback...</code> in the popup, paste the address bar URL or authorization code below to link your registered Dayemens Business account (Phone ID: <code>1462001326987017</code>, WABA: <code>1683429933404101</code>).
+                                                Fallback only: if Meta showed a callback URL containing <code>code=</code>, paste it below within 5 minutes. Normally the connection completes automatically when you click Finish in the Meta popup.
                                             </p>
                                             <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
                                                 <input
@@ -2497,24 +2510,6 @@ export default function SettingsPage({ tabParam }) {
                                                 >
                                                     {isExchangingCallback ? "Finalizing..." : "Complete Connection"}
                                                 </GradientButton>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleCompleteManualCallback('direct')}
-                                                    disabled={isExchangingCallback}
-                                                    style={{
-                                                        background: "rgba(74,222,128,0.15)",
-                                                        color: T.green,
-                                                        border: "1px solid rgba(74,222,128,0.35)",
-                                                        borderRadius: 8,
-                                                        padding: "9px 16px",
-                                                        fontSize: 12,
-                                                        fontWeight: 700,
-                                                        cursor: "pointer",
-                                                        fontFamily: "inherit",
-                                                    }}
-                                                >
-                                                    ⚡ Link Test Number (+1 555 167-0097)
-                                                </button>
                                             </div>
                                         </div>
 
