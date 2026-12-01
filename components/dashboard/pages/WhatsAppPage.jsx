@@ -99,10 +99,12 @@ export default function WhatsAppPage() {
         ]);
     };
 
-    // Auto-scroll AI Chat to bottom
+    // Auto-scroll AI Chat to bottom when a message is added (scrolls only the chat box, not the page)
+    const aiScrollRef = useRef(null);
     useEffect(() => {
-        aiChatEndRef.current?.scrollIntoView({ behavior: "smooth" });
-    }, [aiMessages, aiLoading]);
+        const el = aiScrollRef.current;
+        if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    }, [aiMessages.length, aiLoading]);
 
     // ─── Support Team (Right Section) State ────────────────────────────
     const [replyText, setReplyText] = useState("");
@@ -196,14 +198,53 @@ export default function WhatsAppPage() {
         return () => clearInterval(pollInterval);
     }, []);
 
-    // Scroll Support Chat to bottom when conversation or message changes
+    // ─── Support chat auto-scroll ──────────────────────────────────────
+    // The 3s poll replaces data.supportChats every time, so we must NOT scroll on every data change.
+    // Scroll only: on opening/switching a conversation, after the user sends, or when a new message
+    // arrives while the user is already near the bottom. Scrolls only the chat box, not the page.
+    const supportScrollRef = useRef(null);
+    const supportStickToBottomRef = useRef(true);   // is the user at/near the bottom?
+    const supportForceScrollRef = useRef(false);    // set when the user sends a message
+    const supportPrevCountRef = useRef(0);
+
+    const scrollSupportToBottom = (smooth) => {
+        const el = supportScrollRef.current;
+        if (el) el.scrollTo({ top: el.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+    };
+
+    const handleSupportScroll = () => {
+        const el = supportScrollRef.current;
+        if (!el) return;
+        supportStickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    };
+
+    const activeSupportChats = data?.supportChats || [];
+    const activeSupportMsgCount = (activeSupportChats[supportActive] || activeSupportChats[0])?.msgs?.length || 0;
+
+    // Opening / switching a conversation → jump to its latest message
     useEffect(() => {
-        supportChatEndRef.current?.scrollIntoView({ behavior: "smooth" });
-    }, [data?.supportChats, supportActive, isSending]);
+        supportStickToBottomRef.current = true;
+        supportPrevCountRef.current = 0;
+        requestAnimationFrame(() => scrollSupportToBottom(false));
+    }, [supportActive]);
+
+    // New message(s) in the active conversation
+    useEffect(() => {
+        const prev = supportPrevCountRef.current;
+        supportPrevCountRef.current = activeSupportMsgCount;
+        if (activeSupportMsgCount <= prev) return;
+        if (prev === 0 || supportForceScrollRef.current || supportStickToBottomRef.current) {
+            supportForceScrollRef.current = false;
+            requestAnimationFrame(() => scrollSupportToBottom(prev !== 0));
+        }
+    }, [activeSupportMsgCount]);
 
     const handleSendReply = async (textOverride, conv) => {
         const msg = (textOverride !== undefined ? textOverride : replyText).trim();
         if (!msg) return;
+        // The user's own message should always bring the chat to the bottom
+        supportForceScrollRef.current = true;
+        supportStickToBottomRef.current = true;
 
         const currentUser = getCurrentUser();
         const isAdmin = Boolean(data?.isAdmin !== undefined ? data.isAdmin : isZyroAdmin(currentUser));
@@ -552,7 +593,7 @@ export default function WhatsAppPage() {
                     </div>
 
                     {/* AI Chat Messages Container */}
-                    <div style={{
+                    <div ref={aiScrollRef} style={{
                         flex: 1,
                         overflowY: "auto",
                         padding: 16,
@@ -817,7 +858,7 @@ export default function WhatsAppPage() {
                                     </div>
 
                                     {/* Messages list */}
-                                    <div style={{
+                                    <div ref={supportScrollRef} onScroll={handleSupportScroll} style={{
                                         flex: 1, overflowY: "auto", padding: 14,
                                         display: "flex", flexDirection: "column", gap: 10, background: T.bg,
                                     }}>
