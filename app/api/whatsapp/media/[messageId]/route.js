@@ -5,7 +5,8 @@ import { resolveTenantWhatsAppCredentials } from '@/lib/whatsappSession';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// wa_messages.id is a bigint in the live database (e.g. 134); accept UUIDs too in case that changes
+const MESSAGE_ID_RE = /^(\d{1,19}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
 function jsonError(message, status) {
     return new Response(JSON.stringify({ error: message }), {
@@ -23,7 +24,7 @@ function jsonError(message, status) {
  */
 export async function GET(request, { params }) {
     const messageId = params?.messageId;
-    if (!UUID_RE.test(messageId || '')) return jsonError('Not found', 404);
+    if (!MESSAGE_ID_RE.test(messageId || '')) return jsonError('Not found', 404);
 
     const db = supabaseAdmin || supabase;
     const { data: msg, error } = await db
@@ -62,7 +63,8 @@ export async function GET(request, { params }) {
     let upstreamType = null;
     try {
         const fileRes = await fetch(meta.url, {
-            headers: { Authorization: `Bearer ${token}` },
+            // Meta's media CDN can reject requests without a regular User-Agent
+            headers: { Authorization: `Bearer ${token}`, 'User-Agent': 'Mozilla/5.0 (compatible; ZyroMediaProxy/1.0)' },
             cache: 'no-store',
         });
         if (!fileRes.ok) return jsonError(`WhatsApp media download failed (${fileRes.status})`, 502);
