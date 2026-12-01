@@ -17,7 +17,7 @@ if (!process.env.NEXT_PUBLIC_META_APP_ID) {
   process.env.NEXT_PUBLIC_META_APP_ID = '2070163980283029';
 }
 if (!process.env.NEXT_PUBLIC_META_CONFIG_ID) {
-  process.env.NEXT_PUBLIC_META_CONFIG_ID = '2329644037853553';
+  process.env.NEXT_PUBLIC_META_CONFIG_ID = '1188240823601209';
 }
 if (!process.env.META_APP_SECRET) {
   process.env.META_APP_SECRET = 'a097d0e8ca09113d778e727f5b3f75f8';
