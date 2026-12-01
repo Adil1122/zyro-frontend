@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { supabase } from "@/lib/supabase";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { extractWhatsAppMedia, mediaDisplayText, insertWaMessage } from "@/lib/whatsappMedia";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -145,8 +146,11 @@ export async function POST(request) {
                         const messageId = message.id;
                         const senderPhone = message.from;
                         let textContent = "";
+                        const media = extractWhatsAppMedia(message);
 
-                        if (message.type === "text") {
+                        if (media) {
+                            textContent = mediaDisplayText(media);
+                        } else if (message.type === "text") {
                             textContent = message.text?.body || "";
                         } else if (message.type === "button") {
                             textContent = message.button?.text || message.button?.payload || "";
@@ -226,13 +230,13 @@ export async function POST(request) {
 
                             // 5. Insert into wa_messages
                             if (conversationId) {
-                                await db.from("wa_messages").insert({
+                                await insertWaMessage(db, {
                                     conversation_id: conversationId,
                                     user_id: resolvedUserId,
                                     sender_type: "customer",
                                     message_text: textContent,
                                     created_at: new Date(Number(message.timestamp) * 1000).toISOString(),
-                                });
+                                }, media);
                             }
                         } catch (dbErr) {
                             console.error("[Webhook] DB write message error:", dbErr.message);

@@ -8,6 +8,82 @@ import Icon from "../Icon";
 import { GradientButton } from "../Primitives";
 import { getCurrentUserId, getCurrentUser, isZyroAdmin } from "../../../lib/auth";
 
+// Labels the webhook stores as message_text when a media message has no caption
+const WA_MEDIA_PLACEHOLDER_RE = /^(🎤 Voice message|🎵 Audio|📷 Image|🎬 Video|🏷️ Sticker|📄 .*)$/u;
+
+/** Renders a WhatsApp media message (voice note, audio, image, video, sticker, document). */
+function WaMediaContent({ m, isMine }) {
+    const [failed, setFailed] = useState(false);
+    const caption = m.text && !WA_MEDIA_PLACEHOLDER_RE.test(m.text) ? m.text : null;
+    const linkColor = isMine ? "#fff" : T.j200;
+
+    if (failed) {
+        return (
+            <div style={{ fontSize: 11, opacity: 0.8 }}>
+                ⚠️ {m.text || "Media"} — no longer available (WhatsApp keeps media for about 30 days).
+            </div>
+        );
+    }
+
+    let body;
+    switch (m.type) {
+        case "audio":
+            body = (
+                <audio
+                    controls
+                    preload="metadata"
+                    src={m.mediaUrl}
+                    onError={() => setFailed(true)}
+                    style={{ width: 240, maxWidth: "100%", height: 36, display: "block" }}
+                >
+                    <a href={m.mediaUrl} style={{ color: linkColor }}>Download audio</a>
+                </audio>
+            );
+            break;
+        case "image":
+        case "sticker":
+            body = (
+                <a href={m.mediaUrl} target="_blank" rel="noopener noreferrer">
+                    <img
+                        src={m.mediaUrl}
+                        alt={caption || (m.type === "sticker" ? "Sticker" : "Image")}
+                        loading="lazy"
+                        onError={() => setFailed(true)}
+                        style={{
+                            display: "block", borderRadius: 8,
+                            maxWidth: m.type === "sticker" ? 120 : 240, maxHeight: 260, objectFit: "cover",
+                        }}
+                    />
+                </a>
+            );
+            break;
+        case "video":
+            body = (
+                <video
+                    controls
+                    preload="metadata"
+                    src={m.mediaUrl}
+                    onError={() => setFailed(true)}
+                    style={{ display: "block", width: 260, maxWidth: "100%", borderRadius: 8 }}
+                />
+            );
+            break;
+        default: // document
+            body = (
+                <a href={m.mediaUrl} style={{ color: linkColor, fontWeight: 700, textDecoration: "underline" }}>
+                    📄 {m.mediaFilename || "Download document"}
+                </a>
+            );
+    }
+
+    return (
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            {body}
+            {caption && <div>{caption}</div>}
+        </div>
+    );
+}
+
 export default function WhatsAppPage() {
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -918,7 +994,7 @@ export default function WhatsAppPage() {
                                                             boxShadow: isMine ? T.glowBtn : "0 2px 6px rgba(0,0,0,0.25)",
                                                             whiteSpace: "pre-wrap",
                                                         }}>
-                                                            {m.text}
+                                                            {m.mediaUrl ? <WaMediaContent m={m} isMine={isMine} /> : m.text}
                                                         </div>
                                                         <div style={{
                                                             fontSize: 9, color: T.textFaint, marginTop: 3,

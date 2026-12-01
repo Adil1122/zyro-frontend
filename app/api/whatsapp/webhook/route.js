@@ -9,6 +9,7 @@ import {
     setActiveWhatsAppInstance,
     resolveTenantWhatsAppCredentials,
 } from '@/lib/whatsappSession';
+import { extractWhatsAppMedia, mediaDisplayText, insertWaMessage } from '@/lib/whatsappMedia';
 
 /**
  * POST /api/whatsapp/webhook
@@ -48,9 +49,13 @@ export async function POST(request) {
         for (const message of messages) {
             const senderPhone = message.from; // E.164 format without +
             let responseText = '';
+            const media = extractWhatsAppMedia(message);
 
             // Extract user response from different message types
-            if (message.type === 'interactive') {
+            if (media) {
+                responseText = mediaDisplayText(media);
+                console.log(`[WhatsApp Webhook] ${media.messageType} message from ${senderPhone} (media ${media.mediaId})`);
+            } else if (message.type === 'interactive') {
                 // Interactive message reply (List/Reply buttons)
                 const buttonReply = message.interactive?.button_reply;
                 const title = buttonReply?.title?.trim()?.toUpperCase() || '';
@@ -104,7 +109,11 @@ export async function POST(request) {
                 messageText: responseText || `[${message.type}]`,
                 phoneNumberId,
                 messageId: message.id,
+                media,
             });
+
+            // Media messages are not order replies / complaints
+            if (media) continue;
 
             const normalized = responseText.toUpperCase();
 
@@ -665,7 +674,7 @@ function generatePhoneVariants(phone) {
 /**
  * Persist incoming WhatsApp message to database (wa_conversations and wa_messages)
  */
-async function storeIncomingMessageToDatabase({ senderPhone, messageText, phoneNumberId, messageId }) {
+async function storeIncomingMessageToDatabase({ senderPhone, messageText, phoneNumberId, messageId, media = null }) {
     try {
         const variants = generatePhoneVariants(senderPhone);
         let userId = null;
@@ -797,15 +806,13 @@ async function storeIncomingMessageToDatabase({ senderPhone, messageText, phoneN
 
         // Insert into wa_messages table
         if (convId) {
-            await supabase
-                .from('wa_messages')
-                .insert({
-                    conversation_id: convId,
-                    user_id: userId,
-                    sender_type: 'customer',
-                    message_text: messageText,
-                    created_at: new Date().toISOString(),
-                });
+            await insertWaMessage(supabase, {
+                conversation_id: convId,
+                user_id: userId,
+                sender_type: 'customer',
+                message_text: messageText,
+                created_at: new Date().toISOString(),
+            }, media);
         }
 
         console.log(`[WhatsApp Webhook] Successfully recorded real message from ${senderPhone} into conv ${convId}`);
