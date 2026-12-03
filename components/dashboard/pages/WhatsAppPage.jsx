@@ -7,6 +7,7 @@ import { T } from "../constants";
 import Icon from "../Icon";
 import { GradientButton } from "../Primitives";
 import { getCurrentUserId, getCurrentUser, isZyroAdmin } from "../../../lib/auth";
+import MessengerInbox from "../messenger/MessengerInbox";
 
 // Labels the webhook stores as message_text when a media message has no caption
 const WA_MEDIA_PLACEHOLDER_RE = /^(🎤 Voice message|🎵 Audio|📷 Image|🎬 Video|🏷️ Sticker|📄 .*)$/u;
@@ -88,6 +89,8 @@ export default function WhatsAppPage() {
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(true);
     const [supportActive, setSupportActive] = useState(0);
+    // Command Center channel filter: "all" | "whatsapp" | "messenger"
+    const [channel, setChannel] = useState("whatsapp");
 
     // ─── Zyro AI Bot (Left Section) State ──────────────────────────────
     const [aiMessages, setAiMessages] = useState([
@@ -302,7 +305,7 @@ export default function WhatsAppPage() {
         supportStickToBottomRef.current = true;
         supportPrevCountRef.current = 0;
         requestAnimationFrame(() => scrollSupportToBottom(false));
-    }, [supportActive]);
+    }, [supportActive, channel]);
 
     // New message(s) in the active conversation
     useEffect(() => {
@@ -578,6 +581,40 @@ export default function WhatsAppPage() {
                 </div>
             </div>
 
+            {/* ═══ CHANNEL FILTER ═══ */}
+            <div style={{ display: "flex", gap: 6, padding: "10px 28px", borderBottom: `1px solid ${T.border}`, background: T.bgCard }}>
+                {[
+                    { id: "all", label: "All Messages", icon: "chat" },
+                    { id: "whatsapp", label: "WhatsApp", icon: "whatsapp" },
+                    { id: "messenger", label: "Facebook Messenger", icon: "messenger" },
+                ].map((c) => (
+                    <button key={c.id} type="button" onClick={() => setChannel(c.id)} style={{
+                        display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 12px", borderRadius: 8,
+                        fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit",
+                        background: channel === c.id ? T.bgActive : "transparent",
+                        color: channel === c.id ? T.text : T.textMuted,
+                        border: `1px solid ${channel === c.id ? T.borderBright : T.border}`,
+                    }}>
+                        <Icon name={c.icon} size={13} color={channel === c.id ? T.j200 : T.textFaint} />
+                        {c.label}
+                    </button>
+                ))}
+            </div>
+
+            {channel !== "whatsapp" && (
+                <div style={{ flex: "1 1 auto", display: "flex", flexDirection: "column" }}>
+                    <MessengerInbox
+                        mode={channel}
+                        whatsappItems={supportChats.map((c) => ({
+                            id: c.id, name: c.merchantName || c.name, phone: c.phone || c.merchantPhone,
+                            lastMsg: c.lastMsg, time: c.time, updatedAt: c.updatedAt || c.updated_at || null,
+                        }))}
+                        onOpenWhatsApp={(index) => { setSupportActive(index); setChannel("whatsapp"); }}
+                    />
+                </div>
+            )}
+
+            {channel === "whatsapp" && (<>
             {/* ═══ DUAL FRAME: LEFT (ZYRO AI BOT) & RIGHT (SUPPORT TEAM) ═══ */}
             <div className="wa-dual-frame" style={{
                 flex: "1 1 auto",
@@ -1141,6 +1178,7 @@ export default function WhatsAppPage() {
                     Configure Escalation Rules
                 </GradientButton>
             </div>
+            </>)}
 
             {/* ═══ CONFIGURE RULES MODAL ═══ */}
             {rulesOpen && (
