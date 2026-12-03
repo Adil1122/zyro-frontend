@@ -154,6 +154,18 @@ export default function LoginPage() {
         throw new Error('Failed to save login data to browser storage. Please check your browser settings.');
       }
 
+      // Server-verified session cookie (required by Facebook Messenger routes).
+      // Non-fatal: the rest of the dashboard still works without it.
+      try {
+        await fetch('/api/auth/session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: emailToAuth, password: data.password }),
+        });
+      } catch (sessionErr) {
+        console.warn('Server session could not be created:', sessionErr);
+      }
+
       // Trigger a custom event so the layout can catch it
       window.dispatchEvent(new Event('authChange'));
       router.push("/dashboard");

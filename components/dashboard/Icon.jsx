@@ -74,6 +74,7 @@ export default function Icon({ name, size = 16, color = "currentColor" }) {
         "shield-check":   <svg {...p}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="M9 12l2 2 4-4" /></svg>,
         "upload-cloud":   <svg {...p}><polyline points="16 16 12 12 8 16" /><line x1="12" y1="12" x2="12" y2="21" /><path d="M20.4 15.4A5 5 0 0018 6h-1.3A8 8 0 104 14.4" /></svg>,
         "shield":         <svg {...p}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>,
+        messenger:        <svg {...p}><path d="M12 2C6.5 2 2 6.1 2 11.2c0 2.9 1.4 5.4 3.7 7.1V22l3.4-1.9c.9.3 1.9.4 2.9.4 5.5 0 10-4.1 10-9.2S17.5 2 12 2z" /><path d="M7 13.5l3-3.2 2.2 2.2 3.8-3.5-3 3.2-2.2-2.2z" /></svg>,
     };
     return icons[name] || null;
 }

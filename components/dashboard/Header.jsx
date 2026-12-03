@@ -157,6 +157,7 @@ export default function Header({ user, onMenuToggle }) {
     const handleLogout = () => {
         localStorage.removeItem("zyro_user");
         localStorage.removeItem("zyro_notif_seen");
+        fetch("/api/auth/session", { method: "DELETE" }).catch(() => {});
         window.dispatchEvent(new Event("authChange"));
         router.push("/login");
     };

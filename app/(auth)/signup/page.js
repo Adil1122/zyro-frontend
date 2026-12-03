@@ -232,6 +232,15 @@ export default function SignupPage() {
       const user = Array.isArray(registerData) ? registerData[0] : registerData;
       localStorage.setItem("zyro_user", JSON.stringify(user));
 
+      // Server-verified session cookie (required by Facebook Messenger routes); non-fatal
+      try {
+        await fetch("/api/auth/session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: step1Data.email, password: step3Data.password }),
+        });
+      } catch { /* dashboard still works without it */ }
+
       try {
         await supabase.from("users").update({
           business_name: step4Data.businessName,
