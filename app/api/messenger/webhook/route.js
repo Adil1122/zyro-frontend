@@ -50,7 +50,7 @@ export async function POST(request) {
     }
 
     try {
-        const graph = createGraphClient({ version: config.graphVersion, appSecret: config.appSecret, timeoutMs: 4000 });
+        const graph = createGraphClient({ version: config.graphVersion, appSecret: config.appSecret, timeoutMs: 3000 });
         const summary = await processWebhookPayload({ db: supabaseAdmin, graph, payload });
         if (summary.failed) console.warn('[Messenger webhook] events failed:', summary.failed);
     } catch (err) {
