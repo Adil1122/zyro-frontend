@@ -1,6 +1,6 @@
 # Facebook Messenger Integration
 
-Merchants connect their Facebook Business Pages and handle Messenger conversations in the existing Command Center next to WhatsApp. Instagram is not included. The WhatsApp integration is unchanged.
+Merchants connect their Facebook Business Pages and handle Messenger conversations on a dedicated **Messenger** page in the sidebar, next to WhatsApp. Instagram is not included. The WhatsApp integration is unchanged.
 
 Status (3 Dec 2026): built and deployed. One Page (Daye Mens) is connected and its webhook subscription is confirmed by Meta. **Not production-ready.** See [Production blockers](#10-production-blockers).
 
@@ -9,7 +9,7 @@ Status (3 Dec 2026): built and deployed. One Page (Daye Mens) is connected and i
 ## 1. Architecture
 
 ```
-Browser (Settings / Command Center)
+Browser (Settings / Messenger page)
    │  httpOnly signed session cookie (zyro_session) — no tokens ever reach the browser
    ▼
 /api/messenger/*  ── lib/messenger/routeHelpers.js  (session → merchant id, service-role DB, Graph client)
@@ -77,11 +77,12 @@ All `/api/messenger/*` merchant routes require the session cookie. Without it th
 
 - `components/dashboard/settings/MessengerSettings.jsx`: **Settings → Facebook Messenger.** Shows connection status, Page name, picture and ID, connection date, last verification, permissions and webhook fields. Actions: Connect, Reconnect, Verify, Disconnect, Connect another Page, plus the Page picker.
 - `app/messenger-callback/page.js`: the Facebook redirect target. Exchanges the code, then hands the state back to Settings over a BroadcastChannel. If the popup was blocked, it redirects back to Settings instead.
-- `components/dashboard/messenger/MessengerInbox.jsx`: the inbox in the Command Center.
+- `app/messenger/page.js` + `components/dashboard/pages/MessengerPage.jsx`: **sidebar → Messenger** (`/messenger`), with a header showing the connected Page and a link to Messenger Settings. The sidebar shows the number of conversations with unread messages, served by `/api/nav-badges` for the signed-in session.
+- `components/dashboard/messenger/MessengerInbox.jsx`: the inbox on that page.
   - **List:** search, status filter, Messenger/WhatsApp badges, unread counts.
   - **Chat:** text and attachments, image/video/audio previews, ✓/✓✓/seen ticks, sending and failed states with Retry, and a 24-hour window indicator.
   - **Details:** Open/Pending/Resolved, assignment, read/unread, internal notes.
-- `components/dashboard/pages/WhatsAppPage.jsx`: adds the channel filter **All Messages / WhatsApp / Facebook Messenger**. The WhatsApp view itself is unchanged.
+- The WhatsApp page (`WhatsAppPage.jsx`) is unchanged. The All/WhatsApp/Messenger tabs from Stage 2 were removed when Messenger got its own page.
 
 ## 5. OAuth connection flow
 
@@ -151,7 +152,7 @@ All `/api/messenger/*` merchant routes require the session cookie. Without it th
 6. **Production:**
    1. **Business Verification** of the Dayemens portfolio. Meta: "Advanced Access now requires Business Verification."
    2. **App Review → Advanced Access** for `pages_messaging`, `pages_manage_metadata`, `pages_show_list`, `pages_read_engagement` and Business Asset User Profile Access. Provide:
-      - a screencast of the full flow: connect a Page in Settings, receive a message, reply from the Command Center
+      - a screencast of the full flow: connect a Page in Settings, receive a message, reply from the Messenger page
       - test credentials for a Zyro account
       - a webhook that returns 200 OK promptly
    3. Tech Provider: Meta's Messenger documentation (checked 3 Dec 2026) doesn't mention it. It is a WhatsApp program, so expect Business Verification and App Review to be what Messenger needs. Confirm when submitting.

@@ -36,6 +36,7 @@ export const NAV = [
     { id: "dashboard", label: "Dashboard" },
     { id: "orders", label: "Orders", badge: 0 },
     { id: "whatsapp", label: "WhatsApp", badge: 14, alert: true },
+    { id: "messenger", label: "Messenger", badge: 0, alert: true },
     { id: "couriers", label: "Couriers" },
     { id: "inventory", label: "Inventory", badge: 0, warn: true },
     { id: "marketing", label: "Marketing" },
