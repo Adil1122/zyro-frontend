@@ -3,6 +3,7 @@ import { verifyConnection } from '@/lib/messenger/connections';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 
 /** POST /api/messenger/connections/:id/verify → re-check token, permissions and webhook subscription */
 export async function POST(request, { params }) {

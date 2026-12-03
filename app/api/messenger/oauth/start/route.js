@@ -4,6 +4,7 @@ import { audit } from '@/lib/messenger/connections';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 
 /** POST /api/messenger/oauth/start { rerequest?: boolean } → { url, state } */
 export async function POST(request) {

@@ -3,6 +3,7 @@ import { getConversationDetail, updateConversation } from '@/lib/messenger/inbox
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 
 /** GET /api/messenger/conversations/:id → conversation + messages + internal notes */
 export async function GET(request, { params }) {

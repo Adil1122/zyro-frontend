@@ -3,6 +3,7 @@ import { listTeam } from '@/lib/messenger/inbox';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 
 /** GET /api/messenger/team → this merchant's team members (for conversation assignment) */
 export async function GET(request) {

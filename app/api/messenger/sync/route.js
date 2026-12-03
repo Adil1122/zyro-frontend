@@ -3,6 +3,7 @@ import { syncMerchantConversations } from '@/lib/messenger/sync';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 export const maxDuration = 60;
 
 // One sync per merchant every 15 s (per serverless instance) to stay well inside Graph rate limits

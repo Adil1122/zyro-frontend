@@ -3,6 +3,9 @@ import { supabase } from '@/lib/supabase';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { getSessionUserId } from '@/lib/serverSession';
 
+export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
+
 // Unread Messenger conversations — only for a verified session (social_* tables are server-only)
 async function messengerUnread(request) {
     const uid = getSessionUserId(request);

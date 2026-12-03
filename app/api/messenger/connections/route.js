@@ -3,6 +3,7 @@ import { listConnections, connectPages } from '@/lib/messenger/connections';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 
 /** GET /api/messenger/connections → this merchant's Facebook Pages (no tokens) */
 export async function GET(request) {

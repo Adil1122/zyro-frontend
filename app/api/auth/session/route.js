@@ -7,6 +7,7 @@ import {
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 
 // Best-effort brute-force brake (per serverless instance)
 const attempts = globalThis.__zyro_session_attempts || (globalThis.__zyro_session_attempts = new Map());

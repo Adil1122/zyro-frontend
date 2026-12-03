@@ -3,6 +3,7 @@ import { disconnectConnection } from '@/lib/messenger/connections';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 
 /** DELETE /api/messenger/connections/:id → disconnect (history is kept) */
 export async function DELETE(request, { params }) {

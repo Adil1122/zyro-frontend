@@ -5,6 +5,7 @@ import { handleDeauthorize } from '@/lib/messenger/connections';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 
 /**
  * Meta "Deauthorize callback URL" (App settings → Facebook Login for Business → Settings).

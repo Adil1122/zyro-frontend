@@ -3,6 +3,7 @@ import { sendMessengerMessage } from '@/lib/messenger/send';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 export const maxDuration = 60;
 
 // Vercel rejects request bodies above ~4.5 MB, so uploads through Zyro are capped below that

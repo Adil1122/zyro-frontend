@@ -3,6 +3,7 @@ import { addNote } from '@/lib/messenger/inbox';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 
 /** POST /api/messenger/conversations/:id/notes { body } → internal note (never sent to the customer) */
 export async function POST(request, { params }) {

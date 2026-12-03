@@ -3,6 +3,7 @@ import { listConversations } from '@/lib/messenger/inbox';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 
 /** GET /api/messenger/conversations?status=open|pending|resolved&q=search */
 export async function GET(request) {

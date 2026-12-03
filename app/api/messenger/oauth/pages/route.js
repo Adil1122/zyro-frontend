@@ -3,6 +3,7 @@ import { listPagesForSession } from '@/lib/messenger/oauth';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 
 /** GET /api/messenger/oauth/pages?state=… → Pages the merchant authorized (no tokens) */
 export async function GET(request) {
