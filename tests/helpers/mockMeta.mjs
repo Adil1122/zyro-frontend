@@ -24,6 +24,7 @@ export function createMetaMock(opts = {}) {
         subscribeSilently: opts.subscribeSilently || false, // POST ok, but GET shows nothing
         sendError: opts.sendError || null,
         profiles: opts.profiles || {},
+        conversations: opts.conversations || {}, // pageId -> Conversations API data[]
         messageCounter: 0,
     };
     const calls = [];
@@ -64,6 +65,11 @@ export function createMetaMock(opts = {}) {
             if (method === 'DELETE') { state.subscriptions.delete(pageId); return json(200, { success: true }); }
             const fields = state.subscriptions.get(pageId);
             return json(200, { data: fields ? [{ id: APP_ID, name: 'Zyro', subscribed_fields: fields }] : [] });
+        }
+
+        const convs = path.match(/^(\d+)\/conversations$/);
+        if (convs && method === 'GET') {
+            return json(200, { data: (state.conversations && state.conversations[convs[1]]) || [] });
         }
 
         const send = path.match(/^(\d+)\/messages$/);

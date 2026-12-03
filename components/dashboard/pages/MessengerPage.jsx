@@ -13,6 +13,35 @@ import MessengerInbox from "../messenger/MessengerInbox";
  */
 export default function MessengerPage() {
     const [connections, setConnections] = useState(null); // null = loading, [] = none
+    const [syncing, setSyncing] = useState(false);
+    const [syncNotice, setSyncNotice] = useState(null); // { tone, text }
+    const [refreshSignal, setRefreshSignal] = useState(0);
+
+    const syncNow = async () => {
+        setSyncing(true);
+        setSyncNotice(null);
+        try {
+            const res = await fetch("/api/messenger/sync", { method: "POST", credentials: "same-origin" });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || "Sync failed");
+            const ok = data.results.filter((r) => r.ok);
+            const bad = data.results.filter((r) => !r.ok);
+            const newMessages = ok.reduce((n, r) => n + r.newMessages, 0);
+            const convs = ok.reduce((n, r) => n + r.conversations, 0);
+            setSyncNotice({
+                tone: bad.length ? "error" : "ok",
+                text: [
+                    ok.length ? `Synced ${convs} conversation${convs === 1 ? "" : "s"} · ${newMessages} new message${newMessages === 1 ? "" : "s"}.` : "",
+                    ...bad.map((r) => `${r.pageName || r.pageId}: ${r.error}`),
+                ].filter(Boolean).join(" "),
+            });
+            setRefreshSignal((n) => n + 1);
+        } catch (err) {
+            setSyncNotice({ tone: "error", text: err.message });
+        } finally {
+            setSyncing(false);
+        }
+    };
 
     useEffect(() => {
         fetch("/api/messenger/connections", { cache: "no-store", credentials: "same-origin" })
@@ -53,14 +82,29 @@ export default function MessengerPage() {
                             Reply to your customers&apos; Facebook Messenger conversations. Replies are allowed within 24 hours of the customer&apos;s last message.
                         </p>
                     </div>
-                    <Link href="/settings/messenger" style={{ textDecoration: "none" }}>
-                        <GradientButton variant="secondary" size="sm" icon="settings">Messenger Settings</GradientButton>
-                    </Link>
+                    <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                        <GradientButton variant="primary" size="sm" icon="refresh-cw" onClick={syncNow} disabled={syncing || !connected}>
+                            {syncing ? "Syncing…" : "Sync from Facebook"}
+                        </GradientButton>
+                        <Link href="/settings/messenger" style={{ textDecoration: "none" }}>
+                            <GradientButton variant="secondary" size="sm" icon="settings">Messenger Settings</GradientButton>
+                        </Link>
+                    </div>
                 </div>
+                {syncNotice && (
+                    <div style={{
+                        marginTop: 12, fontSize: 12, padding: "8px 12px", borderRadius: 8,
+                        color: syncNotice.tone === "ok" ? T.green : T.red,
+                        background: syncNotice.tone === "ok" ? T.greenBg : T.redBg,
+                        border: `1px solid ${syncNotice.tone === "ok" ? T.green : T.red}44`,
+                    }}>
+                        {syncNotice.text}
+                    </div>
+                )}
             </div>
 
             <div style={{ flex: "1 1 auto", display: "flex", flexDirection: "column" }}>
-                <MessengerInbox mode="messenger" />
+                <MessengerInbox mode="messenger" refreshSignal={refreshSignal} />
             </div>
         </div>
     );

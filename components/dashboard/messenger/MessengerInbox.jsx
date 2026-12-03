@@ -93,7 +93,7 @@ function Attachment({ a }) {
     return <a href={a.url} target="_blank" rel="noreferrer" style={{ color: "inherit", textDecoration: "underline", fontSize: 12 }}>📄 {a.title || "Open file"}</a>;
 }
 
-export default function MessengerInbox({ mode = "messenger", whatsappItems = [], onOpenWhatsApp }) {
+export default function MessengerInbox({ mode = "messenger", whatsappItems = [], onOpenWhatsApp, refreshSignal = 0 }) {
     const [session, setSession] = useState(null); // null loading | {ok} | {error, code}
     const [connections, setConnections] = useState([]);
     const [conversations, setConversations] = useState([]);
@@ -155,7 +155,12 @@ export default function MessengerInbox({ mode = "messenger", whatsappItems = [],
         const t = setTimeout(loadList, search ? 300 : 0);
         const iv = setInterval(loadList, 5000);
         return () => { clearTimeout(t); clearInterval(iv); };
-    }, [loadList, search]);
+    }, [loadList, search, refreshSignal]);
+
+    // Reload the open chat right after an external refresh (e.g. "Sync from Facebook")
+    useEffect(() => {
+        if (refreshSignal && activeId) loadDetail(activeId);
+    }, [refreshSignal]); // eslint-disable-line react-hooks/exhaustive-deps
 
     useEffect(() => {
         if (!activeId) return;
