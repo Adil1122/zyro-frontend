@@ -2,6 +2,7 @@ import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { getMessengerConfig } from '@/lib/messenger/config';
 import { parseSignedRequest } from '@/lib/messenger/webhook';
 import { handleDeauthorize } from '@/lib/messenger/connections';
+import { handleInstagramDeauthorize } from '@/lib/instagram/connections';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -25,6 +26,8 @@ export async function POST(request) {
     if (!data?.user_id) return new Response('Invalid request', { status: 400 });
     if (!supabaseAdmin) return new Response('Server not configured', { status: 500 });
 
+    // One deauthorize URL per Meta app: covers Messenger Pages and Instagram accounts
     await handleDeauthorize(supabaseAdmin, data.user_id);
+    await handleInstagramDeauthorize(supabaseAdmin, data.user_id);
     return new Response('OK', { status: 200 });
 }

@@ -10,7 +10,7 @@ export const fetchCache = 'force-no-store';
 export const maxDuration = 30;
 
 /**
- * Instagram Direct webhook (Meta "instagram" object, Instagram Login).
+ * Instagram Direct webhook (Meta "instagram" object, Unified Login).
  * Callback URL: https://www.zyroocloud.com/api/instagram/webhook
  * Separate from the WhatsApp and Messenger webhooks, which are untouched.
  */
@@ -26,9 +26,10 @@ export async function GET(request) {
 // POST: events
 export async function POST(request) {
     const config = getInstagramConfig();
-    const secrets = [config.appSecret, config.metaAppSecret].filter(Boolean);
+    // Unified Login webhooks are signed with the Meta app secret
+    const secrets = [config.appSecret].filter(Boolean);
     if (!secrets.length) {
-        console.error('[Instagram webhook] INSTAGRAM_APP_SECRET is not configured — refusing unverifiable events');
+        console.error('[Instagram webhook] META_APP_SECRET is not configured — refusing unverifiable events');
         return new Response('Server not configured', { status: 500 });
     }
 

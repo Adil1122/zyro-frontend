@@ -14,14 +14,14 @@ export const fetchCache = 'force-no-store';
  * stored in Zyro, wipes tokens, and returns Meta's required { url, confirmation_code }.
  */
 export async function POST(request) {
-    const { appSecret, metaAppSecret, appUrl } = getInstagramConfig();
+    const { appSecret, appUrl } = getInstagramConfig();
     let signed = null;
     try {
         signed = (await request.formData()).get('signed_request');
     } catch {
         signed = null;
     }
-    const data = parseSignedRequest(signed, appSecret) || parseSignedRequest(signed, metaAppSecret);
+    const data = parseSignedRequest(signed, appSecret);
     if (!data?.user_id) return new Response('Invalid request', { status: 400 });
     if (!supabaseAdmin) return new Response('Server not configured', { status: 500 });
 

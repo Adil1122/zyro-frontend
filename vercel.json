@@ -15,10 +15,6 @@
     {
       "path": "/api/shopify/reconcile",
       "schedule": "0 3 * * *"
-    },
-    {
-      "path": "/api/instagram/refresh-tokens",
-      "schedule": "0 2 * * *"
     }
   ]
 }

@@ -9,7 +9,7 @@ import { onInstagramResult } from "@/lib/instagramOAuthChannel";
 
 /**
  * Settings → Instagram
- * Connect / reconnect / verify / disconnect Instagram professional accounts (Instagram Login).
+ * Connect / reconnect / verify / disconnect Instagram professional accounts (Unified Login).
  * All calls are authenticated by the httpOnly session cookie; no token ever reaches this component.
  */
 
@@ -22,7 +22,6 @@ const STATUS = {
     disconnected: { label: "Disconnected", color: T.textFaint, bg: "rgba(255,255,255,0.04)" },
 };
 
-const ACCOUNT_TYPES = { BUSINESS: "Business", MEDIA_CREATOR: "Creator" };
 const fmtDate = (d) => (d ? new Date(d).toLocaleString() : "—");
 
 async function api(path, options = {}) {
@@ -65,10 +64,10 @@ function Notice({ tone = "info", children }) {
 }
 
 function expiryText(iso) {
-    if (!iso) return "—";
+    if (!iso) return "Does not expire (system-user token)";
     const days = Math.round((new Date(iso).getTime() - Date.now()) / 86400000);
     if (days < 0) return `Expired ${fmtDate(iso)}`;
-    return `${fmtDate(iso)} (${days} day${days === 1 ? "" : "s"}; refreshed automatically)`;
+    return `${fmtDate(iso)} (${days} day${days === 1 ? "" : "s"})`;
 }
 
 export default function InstagramSettings() {
@@ -119,10 +118,12 @@ export default function InstagramSettings() {
     useEffect(() => onInstagramResult((msg) => {
         setBusy(null);
         if (msg.success) {
-            setNotice({ tone: "ok", text: `${msg.username ? `@${msg.username}` : "Instagram account"} connected. Token, permissions and webhook subscription verified.` });
+            const names = (msg.connected || []).map((u) => (/^\d+$/.test(u) ? u : `@${u}`)).join(", ");
+            const errs = (msg.errors || []).join(" ");
+            setNotice({ tone: errs ? "warn" : "ok", text: `${names || "Instagram account"} connected — webhook subscription verified.${errs ? ` ${errs}` : ""}` });
             loadConnections();
         } else if (msg.cancelled) {
-            setNotice({ tone: "warn", text: "Instagram login was cancelled. Nothing was connected." });
+            setNotice({ tone: "warn", text: "Login was cancelled. Nothing was connected." });
         } else if (msg.error) {
             setNotice({ tone: "error", text: msg.error });
             loadConnections();
@@ -219,7 +220,7 @@ export default function InstagramSettings() {
             ) : (
                 <>
                     {!configured && (
-                        <Notice tone="warn">Instagram is not configured on the server yet (INSTAGRAM_APP_ID / INSTAGRAM_APP_SECRET).</Notice>
+                        <Notice tone="warn">Instagram is not configured on the server yet (META_INSTAGRAM_CONFIG_ID).</Notice>
                     )}
 
                     {connections.map((c) => (
@@ -231,7 +232,7 @@ export default function InstagramSettings() {
                                 <div style={{ flex: 1, minWidth: 0 }}>
                                     <div style={{ fontSize: 15, fontWeight: 800, color: T.text }}>{c.username ? `@${c.username}` : "Instagram account"}</div>
                                     <div style={{ fontSize: 11, color: T.textFaint }}>
-                                        {[c.displayName, ACCOUNT_TYPES[String(c.accountType || "").toUpperCase()] || c.accountType, `ID ${c.accountId}`].filter(Boolean).join(" · ")}
+                                        {[c.displayName, `ID ${c.accountId}`].filter(Boolean).join(" · ")}
                                     </div>
                                 </div>
                                 <Badge status={c.status} />
@@ -239,8 +240,8 @@ export default function InstagramSettings() {
                             {c.lastError && c.status !== "connected" && c.status !== "disconnected" && <Notice tone="error">{c.lastError}</Notice>}
                             <Row label="Connected">{fmtDate(c.connectedAt)}</Row>
                             <Row label="Last verified">{fmtDate(c.lastVerifiedAt)}</Row>
-                            <Row label="Authorization expires">{c.status === "disconnected" ? "—" : expiryText(c.tokenExpiresAt)}</Row>
-                            <Row label="Permissions">{c.permissions.length ? c.permissions.join(", ") : "—"}</Row>
+                            <Row label="Access expires">{c.status === "disconnected" ? "—" : expiryText(c.tokenExpiresAt)}</Row>
+                            <Row label="Permissions">{c.permissions.length ? c.permissions.join(", ") : "Not reported by Meta (access confirmed via account + webhook checks)"}</Row>
                             <Row label="Webhook">{c.webhookSubscribed ? `Subscribed (${c.webhookFields.join(", ")})` : "Not subscribed"}</Row>
                             {c.status === "disconnected" && <Row label="Disconnected">{fmtDate(c.disconnectedAt)}</Row>}
                             <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
@@ -266,17 +267,17 @@ export default function InstagramSettings() {
                                     {connections.length ? "Connect another Instagram account" : "Connect your Instagram account"}
                                 </div>
                                 <div style={{ fontSize: 12, color: T.textMuted, lineHeight: 1.5 }}>
-                                    You&apos;ll log in with Instagram and allow Zyro to manage your messages. No Facebook Page is needed.
-                                    The account must be a Business or Creator account, and shows as Connected only after Meta confirms the webhook subscription.
+                                    A Meta window opens: log in with Instagram or Facebook, select your Instagram professional account(s) and allow messaging.
+                                    No Facebook Page is needed. An account shows as Connected only after Meta confirms its webhook subscription.
                                 </div>
                             </div>
                             <GradientButton onClick={() => startConnect(connections.length > 0)} disabled={busy === "connect" || !configured} icon="instagram">
-                                {busy === "connect" ? "Waiting for Instagram…" : connections.length ? "Connect another account" : "Connect Instagram"}
+                                {busy === "connect" ? "Waiting for Meta…" : connections.length ? "Add or change accounts" : "Connect Instagram"}
                             </GradientButton>
                         </div>
                         {connections.length > 0 && (
                             <div style={{ fontSize: 11.5, color: T.textFaint, marginTop: 10 }}>
-                                To add a different account, log out of the current one on the Instagram screen that opens.
+                                Accounts you select in the Meta window are added; ones already connected are re-verified.
                             </div>
                         )}
                     </Card>

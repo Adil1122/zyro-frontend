@@ -5,9 +5,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { broadcastInstagramResult } from "@/lib/instagramOAuthChannel";
 
 /**
- * Instagram Business Login redirect target.
- * The server validates the state, exchanges the code, checks permissions and the account type,
- * subscribes webhooks and verifies them — only then is the account reported as connected.
+ * Redirect target for the Instagram connection (Unified Login via Meta's dialog).
+ * The server validates the state, exchanges the code, checks permissions, finds the Instagram
+ * accounts the merchant shared, subscribes webhooks and verifies them — only verified accounts
+ * are reported as connected.
  */
 export default function InstagramCallbackPage() {
     const router = useRouter();
@@ -31,12 +32,12 @@ export default function InstagramCallbackPage() {
             const error = searchParams.get("error");
             if (error) {
                 const reason = searchParams.get("error_description") || searchParams.get("error_reason") || error;
-                fail(error === "access_denied" ? "Instagram login was cancelled. Nothing was connected." : `Instagram returned an error: ${reason}`, error === "access_denied");
+                fail(error === "access_denied" ? "Login was cancelled. Nothing was connected." : `Meta returned an error: ${reason}`, error === "access_denied");
                 return;
             }
             const code = (searchParams.get("code") || "").replace(/#_?$/, "");
             if (!code) {
-                fail("Instagram did not return an authorization code. Nothing was connected.");
+                fail("Meta did not return an authorization code. Nothing was connected.");
                 return;
             }
             try {
@@ -46,12 +47,17 @@ export default function InstagramCallbackPage() {
                     body: JSON.stringify({ code, state }),
                 });
                 const data = await res.json().catch(() => ({}));
-                if (!res.ok || !data.success) throw new Error(data.error || "Instagram connection could not be completed.");
+                const results = data.results || [];
+                const ok = results.filter((r) => r.ok);
+                const bad = results.filter((r) => !r.ok);
+                if (!res.ok || !data.success) {
+                    throw new Error(data.error || bad.map((r) => r.error).join(" ") || "Instagram connection could not be completed.");
+                }
 
                 setStatus("success");
-                const username = data.connection?.username;
-                setMessage(username ? `@${username} is connected.` : "Your Instagram account is connected.");
-                broadcastInstagramResult({ success: true, state, username: username || null });
+                const names = ok.map((r) => (r.username ? `@${r.username}` : r.accountId)).join(", ");
+                setMessage(`${names} connected.${bad.length ? ` Not connected: ${bad.map((r) => r.error).join(" ")}` : ""}`);
+                broadcastInstagramResult({ success: true, state, connected: ok.map((r) => r.username || r.accountId), errors: bad.map((r) => r.error) });
                 setTimeout(() => {
                     window.close();
                     setTimeout(() => router.push("/settings/instagram?connected=1"), 400);

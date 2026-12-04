@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeIgEnv, connectIgFlow, igSign, igPayload, igMessage, MERCHANT_A, MERCHANT_B, IG_APP_SECRET, META_APP_SECRET } from '../helpers/igSetup.mjs';
+import { makeIgEnv, connectIgFlow, igSign, igPayload, igMessage, MERCHANT_A, MERCHANT_B, META_APP_SECRET } from '../helpers/igSetup.mjs';
 import { IG_ACCOUNT_ID } from '../helpers/mockInstagram.mjs';
 
 const { verifyInstagramSignature, processInstagramWebhook, normalizeInstagramMessage, previewText } = await import('../../lib/instagram/webhook.js');
@@ -14,11 +14,10 @@ async function connected(opts) {
     return { env, connection };
 }
 
-test('IG signature: valid with the Instagram or Meta app secret; tampered/unsigned rejected', () => {
+test('IG signature: valid only with the Meta app secret; tampered/unsigned rejected', () => {
     const body = JSON.stringify(igPayload(IG_ACCOUNT_ID, []));
-    const secrets = [IG_APP_SECRET, META_APP_SECRET];
+    const secrets = [META_APP_SECRET];
     assert.ok(verifyInstagramSignature(body, igSign(body), secrets));
-    assert.ok(verifyInstagramSignature(body, igSign(body, META_APP_SECRET), secrets));
     assert.ok(!verifyInstagramSignature(body + ' ', igSign(body), secrets));
     assert.ok(!verifyInstagramSignature(body, igSign(body, 'attacker'), secrets));
     assert.ok(!verifyInstagramSignature(body, null, secrets));
