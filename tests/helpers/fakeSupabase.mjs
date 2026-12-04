@@ -19,6 +19,9 @@ const UNIQUE = {
     social_connections: [
         { cols: ['merchant_id', 'channel', 'facebook_page_id'] },
         { cols: ['channel', 'facebook_page_id'], where: (r) => r.connection_status === 'connected' },
+        // database_updates_instagram.sql
+        { cols: ['merchant_id', 'channel', 'instagram_account_id'] },
+        { cols: ['channel', 'instagram_account_id'], where: (r) => r.connection_status === 'connected' },
     ],
     social_conversations: [{ cols: ['connection_id', 'customer_psid'] }],
     social_messages: [{ cols: ['connection_id', 'external_message_id'] }, { cols: ['merchant_id', 'client_message_id'] }],

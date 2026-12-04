@@ -17,6 +17,7 @@ import PakistanPostManagePage from "./PakistanPostManagePage";
 import DHLManagePage from "./DHLManagePage";
 import TraxManagePage from "./TraxManagePage";
 import MessengerSettings from "../settings/MessengerSettings";
+import InstagramSettings from "../settings/InstagramSettings";
 
 // Add these to navigation
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -2065,6 +2066,7 @@ export default function SettingsPage({ tabParam }) {
         { id: "stores", label: "Connected Stores", icon: "globe" },
         { id: "whatsapp", label: "WhatsApp Setup", icon: "whatsapp" },
         { id: "messenger", label: "Facebook Messenger", icon: "messenger" },
+        { id: "instagram", label: "Instagram", icon: "instagram" },
         { id: "couriers", label: "Couriers", icon: "truck" },
         { id: "team", label: "Team", icon: "users" },
         { id: "billing", label: "Plan & Billing", icon: "dollar" },
@@ -2270,6 +2272,7 @@ export default function SettingsPage({ tabParam }) {
 
                 {/* ── FACEBOOK MESSENGER TAB ── */}
                 {tab === "messenger" && <MessengerSettings />}
+                {tab === "instagram" && <InstagramSettings />}
 
                 {/* ── WHATSAPP TAB ── */}
                 {tab === "whatsapp" && (
