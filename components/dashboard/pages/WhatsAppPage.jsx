@@ -7,6 +7,7 @@ import { T } from "../constants";
 import Icon from "../Icon";
 import { GradientButton } from "../Primitives";
 import { getCurrentUserId, getCurrentUser, isZyroAdmin } from "../../../lib/auth";
+import { useVisibleInterval } from "@/lib/useVisibleInterval";
 
 // Labels the webhook stores as message_text when a media message has no caption
 const WA_MEDIA_PLACEHOLDER_RE = /^(🎤 Voice message|🎵 Audio|📷 Image|🎬 Video|🏷️ Sticker|📄 .*)$/u;
@@ -265,14 +266,11 @@ export default function WhatsAppPage() {
             }
         };
         fetchData();
-
-        // Polling every 3 seconds for instant real-time conversation between Admin and Merchants
-        const pollInterval = setInterval(() => {
-            refreshData();
-        }, 3000);
-
-        return () => clearInterval(pollInterval);
     }, []);
+
+    // Polling every 3 seconds for real-time conversation — only while the tab is visible,
+    // so background tabs stop reading the database (refreshes immediately on return)
+    useVisibleInterval(() => { refreshData(); }, 3000);
 
     // ─── Support chat auto-scroll ──────────────────────────────────────
     // The 3s poll replaces data.supportChats every time, so we must NOT scroll on every data change.

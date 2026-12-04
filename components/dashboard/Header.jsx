@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { T } from "./constants";
 import Icon from "./Icon";
+import { useVisibleInterval } from "@/lib/useVisibleInterval";
 
 const SUPPORT_PHONE = "03155567644";
 const WA_HREF = `https://wa.me/92${SUPPORT_PHONE.replace(/^0/, "")}`;
@@ -59,7 +60,6 @@ export default function Header({ user, onMenuToggle }) {
     const supportRef = useRef(null);
     const notifRef   = useRef(null);
     const userRef    = useRef(null);
-    const pollRef    = useRef(null);
 
     // ── Fetch real notifications ─────────────────────────────────────────────
     const fetchNotifications = useCallback(async () => {
@@ -88,13 +88,11 @@ export default function Header({ user, onMenuToggle }) {
 
     useEffect(() => {
         fetchNotifications();
-        pollRef.current = setInterval(fetchNotifications, POLL_MS);
         window.addEventListener("focus", fetchNotifications);
-        return () => {
-            clearInterval(pollRef.current);
-            window.removeEventListener("focus", fetchNotifications);
-        };
+        return () => window.removeEventListener("focus", fetchNotifications);
     }, [fetchNotifications]);
+    // Poll only while the tab is visible
+    useVisibleInterval(fetchNotifications, POLL_MS);
 
     // ── Close all popovers on outside click ──────────────────────────────────
     useEffect(() => {

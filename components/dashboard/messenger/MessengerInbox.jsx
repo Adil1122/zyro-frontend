@@ -5,6 +5,7 @@ import Link from "next/link";
 import { T } from "../constants";
 import Icon from "../Icon";
 import { GradientButton } from "../Primitives";
+import { useVisibleInterval } from "@/lib/useVisibleInterval";
 
 /**
  * Facebook Messenger inbox inside the Command Center.
@@ -153,9 +154,10 @@ export default function MessengerInbox({ mode = "messenger", whatsappItems = [],
 
     useEffect(() => {
         const t = setTimeout(loadList, search ? 300 : 0);
-        const iv = setInterval(loadList, 5000);
-        return () => { clearTimeout(t); clearInterval(iv); };
+        return () => clearTimeout(t);
     }, [loadList, search, refreshSignal]);
+    // Poll only while the tab is visible (no database reads from background tabs)
+    useVisibleInterval(loadList, 5000);
 
     // Reload the open chat right after an external refresh (e.g. "Sync from Facebook")
     useEffect(() => {
@@ -168,9 +170,8 @@ export default function MessengerInbox({ mode = "messenger", whatsappItems = [],
         setDetail(null);
         setPending([]);
         loadDetail(activeId);
-        const iv = setInterval(() => loadDetail(activeId), 3000);
-        return () => clearInterval(iv);
     }, [activeId, loadDetail]);
+    useVisibleInterval(() => loadDetail(activeId), 3000, { enabled: Boolean(activeId) });
 
     const conv = detail?.conversation?.id === activeId ? detail.conversation : conversations.find((c) => c.id === activeId) || null;
 
